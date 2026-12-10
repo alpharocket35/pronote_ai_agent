@@ -92,6 +92,14 @@ puis tes devoirs, tes notes et ton emploi du temps, lus en direct depuis
 Pronote. Les identifiants vivent seulement en mémoire et sont effacés à
 la déconnexion. Ne l'expose pas sur internet sans HTTPS.
 
+L'appli a aussi un **chat** (bouton « 💬 Discuter avec mon Pronote » en
+haut du tableau de bord) : pose tes questions en français — « Quels
+devoirs pour demain ? », « Mes dernières notes ? », « Y a-t-il un cours
+annulé ? », « Emploi du temps de demain ? » — il répond avec tes vraies
+données en direct, sans rien publier. C'est le remplaçant privé du chat
+GitHub Pages, qui ne peut pas utiliser de données réelles sans les
+rendre publiques.
+
 ## Automatisation toutes les 15 minutes
 
 ### Option 1 : GitHub Actions (recommandé, gratuit, rien à laisser allumé)

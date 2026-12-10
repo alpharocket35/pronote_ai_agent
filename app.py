@@ -28,7 +28,7 @@ import secrets
 import pronotepy
 from flask import Flask, redirect, render_template, request, session, url_for
 
-from pronote_agent import etat_actuel, ent_toutatice
+from pronote_agent import etat_actuel, ent_toutatice, repondre
 
 app = Flask(__name__)
 # Clé secrète pour signer les cookies de session. Change-la en production
@@ -129,6 +129,52 @@ def tableau_de_bord():
         )
 
     return render_template("dashboard.html", etat=etat)
+
+
+@app.route("/chat", methods=["GET", "POST"])
+def discussion():
+    """Chat façon ChatGPT, avec les données en direct du compte connecté.
+
+    Les réponses viennent de pronote_agent.repondre() : mêmes questions
+    que le chat GitHub Pages, mais avec les vraies données live, en
+    privé (rien n'est publié, tout reste sur ton PC).
+    """
+    client = client_connecte()
+    if not client:
+        return redirect(url_for("accueil"))
+
+    if request.args.get("nouveau"):
+        session.pop("discussion", None)
+        return redirect(url_for("discussion"))
+
+    historique = session.get("discussion", [])
+    if request.method == "POST":
+        question = (request.form.get("question") or "").strip()
+        if question:
+            try:
+                etat = etat_actuel(client)
+            except Exception:
+                SESSIONS.pop(session.get("jeton", ""), None)
+                session.pop("jeton", None)
+                return render_template(
+                    "login.html",
+                    url_par_defaut=URL_PAR_DEFAUT,
+                    version=VERSION,
+                    erreur="Ta session Pronote a expiré, reconnecte-toi.",
+                )
+            historique = historique + [
+                {"role": "moi", "texte": question},
+                {"role": "assistant", "texte": repondre(question, etat)},
+            ]
+            session["discussion"] = historique[-20:]
+
+    return render_template(
+        "chat.html",
+        version=VERSION,
+        historique=historique,
+        eleve=client.info.name,
+        classe=client.info.class_name,
+    )
 
 
 @app.route("/logout", methods=["GET"])

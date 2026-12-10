@@ -352,6 +352,97 @@ def etat_actuel(client: pronotepy.Client) -> dict:
     }
 
 
+def _formater_date(iso: str) -> str:
+    """'2026-12-14' -> 'lun. 14 déc. 2026'."""
+    jours = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
+    mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
+            "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+    d = date.fromisoformat(iso)
+    return f"{jours[d.weekday()]} {d.day} {mois[d.month - 1]} {d.year}"
+
+
+def repondre(question: str, etat: dict) -> str:
+    """Répond à une question sur Pronote à partir de l'état en direct.
+
+    Même logique que le chat GitHub Pages (docs/chat.js), mais avec les
+    données en direct du client connecté : privées, sans rien publier.
+    """
+    q = question.lower()
+    aujourd_hui = date.today()
+    demain = aujourd_hui + timedelta(days=1)
+
+    # Devoirs
+    if any(m in q for m in ("devoir", "leçon", "lecon", "travail")):
+        cible = demain.isoformat() if "demain" in q else None
+        liste = [d for d in etat.get("devoirs", []) if not cible or d["date"] == cible]
+        if not liste:
+            return "Aucun devoir pour demain. 🎉" if cible else "Aucun devoir en attente. 🎉"
+        titre = f"Devoirs pour demain ({_formater_date(cible)}) :" if cible else "Devoirs à faire :"
+        lignes = [titre]
+        lignes += [f"• {d['matiere']} ({_formater_date(d['date'])}) : {d['description']}" for d in liste]
+        return "\n".join(lignes)
+
+    # Notes
+    if any(m in q for m in ("note", "moyenne", "résultat", "resultat")):
+        notes = etat.get("notes", [])
+        if not notes:
+            return "Aucune note récente trouvée."
+        lignes = ["Tes dernières notes :"]
+        lignes += [f"• {n['matiere']} : {n['note']} ({_formater_date(n['date'])})" for n in notes]
+        return "\n".join(lignes)
+
+    # Cours annulés / prof absent
+    if any(m in q for m in ("annul", "absent", "prof")):
+        annules = [c for c in etat.get("cours", []) if c["annule"] or c["classe_absente"]]
+        if not annules:
+            return "Aucun cours annulé, aucun prof absent pour aujourd'hui et demain. ✅"
+        lignes = ["Cours concernés :"]
+        for c in annules:
+            ligne = f"• {c['matiere']} le {_formater_date(c['date'])} de {c['debut']} à {c['fin']}"
+            if c["annule"]:
+                ligne += " — annulé"
+            if c["classe_absente"]:
+                ligne += " — classe absente"
+            lignes.append(ligne)
+        return "\n".join(lignes)
+
+    # Emploi du temps
+    if any(m in q for m in ("emploi", "cours", "horaire", "demain", "aujourd")):
+        jour = demain if "demain" in q else aujourd_hui
+        cours = [c for c in etat.get("cours", []) if c["date"] == jour.isoformat()]
+        if not cours:
+            return f"Pas de cours trouvé pour {_formater_date(jour.isoformat())}."
+        lignes = [f"Emploi du temps — {_formater_date(jour.isoformat())} :"]
+        for c in cours:
+            ligne = f"• {c['debut']}–{c['fin']} : {c['matiere']}"
+            if c["prof"]:
+                ligne += f" ({c['prof']})"
+            if c["salle"]:
+                ligne += f" · salle {c['salle']}"
+            if c["annule"]:
+                ligne += " [annulé]"
+            lignes.append(ligne)
+        return "\n".join(lignes)
+
+    # Vie scolaire
+    if "absence" in q or "retard" in q:
+        absences = etat.get("absences", [])
+        non_justifiees = sum(1 for a in absences if not a["justifiee"])
+        retards = etat.get("retards", [])
+        return f"Absences : {len(absences)} dont {non_justifiees} non justifiées.\nRetards : {len(retards)}."
+
+    # Bonjour / aide
+    if any(m in q for m in ("bonjour", "salut", "aide", "quoi", "que peux")):
+        return ("Salut ! 👋 Je peux te répondre sur ton Pronote :\n"
+                "• « Quels devoirs pour demain ? »\n"
+                "• « Mes dernières notes ? »\n"
+                "• « Y a-t-il un cours annulé ? »\n"
+                "• « Emploi du temps de demain ? »\n"
+                "• « Mes absences et retards ? »")
+
+    return "Je ne sais répondre qu'aux questions sur ton Pronote (devoirs, notes, emploi du temps, absences, cours annulés). Essaie une des suggestions en dessous. 🙂"
+
+
 def detecter_nouveautes(ancien: dict, nouveau: dict) -> list[str]:
     """Compare l'ancien et le nouvel état, retourne des alertes lisibles."""
     alertes = []
