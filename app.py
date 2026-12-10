@@ -79,12 +79,15 @@ def connexion():
 
     try:
         client = pronotepy.Client(url, identifiant, mot_de_passe, ent=ent_toutatice)
-    except Exception:
+    except Exception as e:
+        # On affiche l'erreur exacte pour pouvoir diagnostiquer
+        # (elle ne contient jamais le mot de passe).
+        print(f"[ERREUR CONNEXION] {type(e).__name__}: {e}")
         return render_template(
             "login.html",
             url_par_defaut=URL_PAR_DEFAUT,
-            erreur="Connexion impossible : vérifie tes identifiants, "
-            "l'adresse Pronote et ta connexion internet.",
+            erreur=f"Connexion impossible ({type(e).__name__} : {str(e)[:200]}). "
+            "Vérifie tes identifiants, l'adresse Pronote et ta connexion internet.",
         )
 
     if not client.logged_in:
