@@ -36,6 +36,10 @@ function repondre(question) {
   const q = question.toLowerCase();
   if (!donnees) return "Je n'ai pas encore chargé tes données Pronote. Réessaie dans quelques secondes.";
 
+  // Données privées : rien n'est publié ici. Chacun se connecte avec
+  // son propre compte via l'appli web (python app.py).
+  if (donnees.prive) return "Tes données Pronote sont privées et ne sont pas publiées sur ce site. Lance l'appli web sur ton PC avec « python app.py », ouvre http://127.0.0.1:5000 et connecte-toi avec ton compte ÉduConnect pour voir tes devoirs, tes notes et ton emploi du temps. 🙂";
+
   // Devoirs
   if (q.includes("devoir") || q.includes("leçon") || q.includes("lecon") || q.includes("travail")) {
     const cible = q.includes("demain") ? demainISO() : null;
