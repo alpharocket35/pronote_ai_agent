@@ -76,8 +76,34 @@ Les lancements suivants n'affichent quelque chose que s'il y a du nouveau.
 
 ## Automatisation toutes les 15 minutes
 
+### Option 1 : GitHub Actions (recommandé, gratuit, rien à laisser allumé)
+
+Le fichier `.github/workflows/surveillance.yml` fait tourner le script
+toutes les 15 minutes sur les serveurs de GitHub, et met à jour le site
+web tout seul. Il suffit d'ajouter tes secrets une fois :
+
+1. Dans ton dépôt : **Settings → Secrets and variables → Actions**.
+2. **New repository secret**, un par un :
+   - `PRONOTE_URL` → `https://0351054f.index-education.net/pronote/`
+   - `PRONOTE_USERNAME` → ton identifiant ÉduConnect
+   - `PRONOTE_PASSWORD` → ton mot de passe ÉduConnect
+   - `NTFY_TOPIC` → ton sujet ntfy (le nom aléatoire)
+3. Onglet **Actions** → **Surveillance Pronote** → **Run workflow**
+   pour tester une première fois.
+
+### Option 2 : sur ton PC (cron / planificateur)
+
 ```cron
 */15 * * * * cd /chemin/vers/pronote-agent && PRONOTE_URL="..." PRONOTE_USERNAME="..." PRONOTE_PASSWORD="..." venv/bin/python pronote_agent.py >> surveillance.log 2>&1
+```
+
+Après chaque exécution, envoie `docs/status.json` sur GitHub pour que
+le site se mette à jour :
+
+```bash
+git add docs/status.json
+git commit -m "Mise à jour des données"
+git push
 ```
 
 ## Comment ça marche
