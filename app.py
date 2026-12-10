@@ -74,8 +74,11 @@ def connexion():
         client = pronotepy.Client(url, identifiant, mot_de_passe, ent=ent_toutatice)
     except Exception as e:
         # On affiche l'erreur exacte pour pouvoir diagnostiquer
-        # (elle ne contient jamais le mot de passe).
+        # (elle ne contient jamais le mot de passe) : le détail complet
+        # (traceback) s'affiche dans le terminal, pour voir la ligne exacte.
+        import traceback
         print(f"[ERREUR CONNEXION] {type(e).__name__}: {e}")
+        traceback.print_exc()
         return render_template(
             "login.html",
             url_par_defaut=URL_PAR_DEFAUT,
