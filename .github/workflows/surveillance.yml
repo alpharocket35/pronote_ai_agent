@@ -1,0 +1,67 @@
+# Surveillance Pronote — lancée par GitHub, gratuitement.
+#
+# Comment ça marche :
+#  - GitHub exécute ce fichier toutes les 15 minutes, sur ses propres
+#    serveurs (pas besoin de laisser ton PC allumé).
+#  - Le script se connecte à Pronote, vérifie s'il y a du nouveau et
+#    envoie une notification ntfy si besoin.
+#  - Il met à jour docs/status.json et le renvoie sur le dépôt, ce qui
+#    met à jour le site web (chat + tableau de bord).
+#
+# Configuration (à faire une seule fois, sur GitHub) :
+#  1. Va dans ton dépôt : Settings → Secrets and variables → Actions.
+#  2. Clique sur "New repository secret" et ajoute, un par un :
+#       PRONOTE_URL       → https://0351054f.index-education.net/pronote/
+#       PRONOTE_USERNAME  → ton identifiant ÉduConnect
+#       PRONOTE_PASSWORD  → ton mot de passe ÉduConnect
+#       NTFY_TOPIC        → ton sujet ntfy (le nom aléatoire)
+#  3. Va dans l'onglet "Actions" du dépôt et lance le workflow à la main
+#     une première fois ("Run workflow") pour vérifier que ça marche.
+#
+# ⚠️ Le dépôt est public : avec PUBLISH_STATUS=1, tes devoirs, notes et
+# emploi du temps sont publiés sur GitHub Pages et visibles par tout le
+# monde. Passe le dépôt en privé si tu ne veux pas ça.
+
+name: Surveillance Pronote
+
+on:
+  schedule:
+    # Toutes les 15 minutes.
+    - cron: "*/15 * * * *"
+  # Permet aussi de lancer à la main depuis l'onglet Actions.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  surveiller:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Vérifier Pronote
+        env:
+          PRONOTE_URL: ${{ secrets.PRONOTE_URL }}
+          PRONOTE_USERNAME: ${{ secrets.PRONOTE_USERNAME }}
+          PRONOTE_PASSWORD: ${{ secrets.PRONOTE_PASSWORD }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PUBLISH_STATUS: "1"
+        run: python pronote_agent.py
+
+      - name: Publier le tableau de bord
+        run: |
+          git config user.name "pronote-ai-agent"
+          git config user.email "agent@pronote.local"
+          git add docs/status.json
+          git diff --cached --quiet || git commit -m "Mise à jour du tableau de bord"
+          git push
