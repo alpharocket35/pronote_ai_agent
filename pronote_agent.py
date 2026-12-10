@@ -155,10 +155,19 @@ def ent_toutatice(username, password, pronote_url=None):
         _connexion_educonnect(session, educonnect_url, username, password)
 
         # 4. Finalisation côté Toutatice.
+        # Il y a deux cookies IDP_JSESSIONID (un pour Toutatice, un pour
+        # ÉduConnect) : session.cookies.get() lève CookieConflictError.
+        # On prend celui du domaine Toutatice.
+        def _cookie(nom, domaine):
+            for c in session.cookies:
+                if c.name == nom and domaine in c.domain:
+                    return c.value
+            return None
+
         params = {
             "conversation": parse_qs(urlparse(educonnect_url).query)["execution"][0],
             "redirectToLoaderRemoteUser": 0,
-            "sessionid": session.cookies.get("IDP_JSESSIONID"),
+            "sessionid": _cookie("IDP_JSESSIONID", "toutatice.fr"),
         }
         response = session.get(toutatice_auth, headers=HEADERS, params=params, timeout=30)
         soup = BeautifulSoup(response.text, "xml")
@@ -168,7 +177,7 @@ def ent_toutatice(username, password, pronote_url=None):
         params = {
             "conversation": soup.find("conversation").text,
             "uidInSession": soup.find("uidInSession").text,
-            "sessionid": session.cookies.get("IDP_JSESSIONID"),
+            "sessionid": _cookie("IDP_JSESSIONID", "toutatice.fr"),
         }
         session.get(toutatice_auth, headers=HEADERS, params=params, timeout=30)
 
