@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pronote AI Agent — Tableau de bord</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>📚 Pronote AI Agent</h1>
+  <p class="subtitle">Surveillance Pronote — Lycée Professionnel Charles Tillon, Rennes</p>
+  <p id="demo-banner" class="banner" hidden>⚠️ Données de démonstration : l'agent n'a pas encore publié de statut réel.</p>
+</header>
+
+<main>
+  <section class="card" id="statut">
+    <h2>État de la surveillance</h2>
+    <p><strong>Élève :</strong> <span id="eleve">—</span> (<span id="classe">—</span>)</p>
+    <p><strong>Dernière vérification :</strong> <span id="derniere-verif">—</span></p>
+    <div id="alertes"></div>
+  </section>
+
+  <section class="card">
+    <h2>📝 Devoirs à faire</h2>
+    <ul id="devoirs" class="liste"></ul>
+  </section>
+
+  <section class="card">
+    <h2>📊 Dernières notes</h2>
+    <ul id="notes" class="liste"></ul>
+  </section>
+
+  <section class="card">
+    <h2>🗓️ Emploi du temps</h2>
+    <div id="edt"></div>
+  </section>
+
+  <section class="card">
+    <h2>🏫 Vie scolaire</h2>
+    <p>Absences : <strong id="absences">—</strong> (dont <span id="absences-nj">—</span> non justifiées) · Retards : <strong id="retards">—</strong></p>
+  </section>
+
+  <section class="card">
+    <h2>⚙️ Comment ça marche ?</h2>
+    <ol>
+      <li>Le script <code>pronote_agent.py</code> se connecte à Pronote via l'ENT Toutatice, en lecture seule.</li>
+      <li>Il lit les devoirs, les notes, l'emploi du temps, les absences et les retards.</li>
+      <li>Il compare avec la vérification précédente et signale uniquement ce qui est nouveau.</li>
+      <li>À chaque exécution, il met à jour cette page en écrivant <code>docs/status.json</code>.</li>
+    </ol>
+    <p>Le code est sur <a href="https://github.com/alpharocket35/pronote_ai_agent">GitHub</a>. Tes identifiants ne sont jamais dans le code : ils passent en variables d'environnement.</p>
+  </section>
+
+  <section class="card">
+    <h2>🚀 Générateur de configuration</h2>
+    <p>Remplis tes infos, ça génère les commandes à taper dans ton terminal. Rien n'est envoyé nulle part, tout se passe dans ton navigateur.</p>
+    <label>Adresse Pronote du lycée
+      <input id="cfg-url" type="url" value="https://0351054f.index-education.net/pronote/">
+    </label>
+    <label>Identifiant ÉduConnect
+      <input id="cfg-user" type="text" placeholder="ton identifiant">
+    </label>
+    <label>Mot de passe ÉduConnect
+      <input id="cfg-pass" type="password" placeholder="ton mot de passe" autocomplete="off">
+    </label>
+    <label class="check"><input id="cfg-publish" type="checkbox"> Publier le tableau de bord (PUBLISH_STATUS=1) — attention, le dépôt est public, tes devoirs et notes seront visibles par tout le monde.</label>
+    <button id="cfg-generer">Générer les commandes</button>
+    <pre id="cfg-sortie" hidden></pre>
+  </section>
+</main>
+
+<footer>
+  <p>Pronote AI Agent — projet personnel, lecture seule, ne répond à aucun QCM.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

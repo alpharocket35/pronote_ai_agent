@@ -1,0 +1,7 @@
+# Ne jamais versionner les identifiants ni l'état local
+baseline.json
+surveillance.log
+.env
+venv/
+__pycache__/
+*.pyc

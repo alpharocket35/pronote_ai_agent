@@ -1,1 +1,94 @@
-# pronote_ai_agent
+# Agent de surveillance Pronote
+
+Un petit script Python qui surveille ton Pronote comme je le fais ici :
+il se connecte, lit tes devoirs, tes notes, ton emploi du temps, tes absences
+et tes retards, et te prévient quand il y a du nouveau.
+
+Il y a aussi un **tableau de bord web** dans `docs/` : devoirs, notes,
+emploi du temps et alertes, consultable depuis n'importe quel navigateur
+une fois publié sur GitHub Pages.
+
+## Tableau de bord web (GitHub Pages)
+
+1. Sur GitHub, va dans **Settings → Pages**.
+2. Dans **Build and deployment → Source**, choisis **Deploy from a branch**.
+3. Choisis la branche **main** et le dossier **/docs**, puis **Save**.
+4. Après quelques minutes, le site est en ligne à
+   `https://alpharocket35.github.io/pronote_ai_agent/`.
+
+Le tableau de bord lit `docs/status.json`. Par défaut, le fichier contient
+des données de démonstration. Pour publier tes vraies données, lance le
+script avec `PUBLISH_STATUS=1` :
+
+```bash
+export PUBLISH_STATUS=1
+venv/bin/python pronote_agent.py
+```
+
+⚠️ **Attention : le dépôt est public.** Avec `PUBLISH_STATUS=1`, tes
+devoirs, tes notes et ton emploi du temps sont visibles par tout le monde
+sur GitHub Pages. Ne l'active que si ça te va, ou passe le dépôt en privé
+(Settings → Danger Zone → Change visibility).
+
+## Installation
+
+```bash
+python3 -m venv venv
+venv/bin/pip install pronotepy requests
+```
+
+## Configuration
+
+Le script ne contient **aucun mot de passe en dur**. Tout passe par des
+variables d'environnement :
+
+```bash
+export PRONOTE_URL="https://0351054f.index-education.net/pronote/"
+export PRONOTE_USERNAME="ton identifiant ÉduConnect"
+export PRONOTE_PASSWORD="ton mot de passe ÉduConnect"
+```
+
+Pour recevoir les alertes sur ton téléphone, crée un topic gratuit sur
+[ntfy.sh](https://ntfy.sh) et ajoute :
+
+```bash
+export NTFY_TOPIC="ton-topic-secret"
+```
+
+Puis installe l'appli ntfy sur ton téléphone et abonne-toi à ce topic.
+
+## Lancement
+
+```bash
+venv/bin/python pronote_agent.py
+```
+
+Le premier lancement crée juste la baseline (l'état de référence).
+Les lancements suivants n'affichent quelque chose que s'il y a du nouveau.
+
+## Automatisation toutes les 15 minutes
+
+```cron
+*/15 * * * * cd /chemin/vers/pronote-agent && PRONOTE_URL="..." PRONOTE_USERNAME="..." PRONOTE_PASSWORD="..." venv/bin/python pronote_agent.py >> surveillance.log 2>&1
+```
+
+## Comment ça marche
+
+- **Connexion** : `pronotepy` avec la fonction `ent.ac_rennes`, qui gère
+  l'ENT Toutatice (académie de Rennes). Pour un autre ENT, remplace par
+  la fonction adaptée (liste complète dans `pronotepy.ent`).
+- **Lecture seule** : le script ne modifie rien dans Pronote, ne répond
+  à aucun QCM, ne valide rien.
+- **Comparaison** : l'état actuel est comparé à `baseline.json`. Un cours
+  déjà signalé comme annulé n'est pas renvoyé.
+- **Alertes** : nouveau devoir, nouvelle note, cours annulé, classe
+  absente, nouvelle absence ou nouveau retard.
+
+## Limites
+
+- Le script se reconnecte à chaque exécution (il ne garde pas la session
+  ouverte comme le fait le navigateur). Toutes les 15 minutes, c'est
+  raisonnable ; plus souvent, ça ne sert à rien.
+- La connexion réelle avec ÉduConnect n'a pas encore été testée avec de
+  vrais identifiants : c'est la partie à vérifier en premier.
+- Ne mets jamais ce dossier sur GitHub ou ailleurs avec tes identifiants.

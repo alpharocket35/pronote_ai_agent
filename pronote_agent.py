@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""
+Agent de surveillance Pronote — Lycée Charles Tillon, Rennes (ENT Toutatice).
+
+Ce que fait ce script, à chaque exécution :
+  1. Se connecte à Pronote via l'ENT Toutatice (académie de Rennes).
+  2. Lit les devoirs, les dernières notes, l'emploi du temps (aujourd'hui et
+     demain), les absences et les retards — en lecture seule, sans rien modifier.
+  3. Compare avec la dernière vérification (baseline.json).
+  4. Affiche ce qui est nouveau (et l'envoie sur ntfy.sh si configuré).
+
+Installation :
+    python3 -m venv venv
+    venv/bin/pip install pronotepy requests
+
+Configuration (variables d'environnement, jamais de mot de passe en dur) :
+    PRONOTE_URL       adresse Pronote du lycée
+                      (ex. https://0351054f.index-education.net/pronote/)
+    PRONOTE_USERNAME  identifiant ÉduConnect / ENT
+    PRONOTE_PASSWORD  mot de passe ÉduConnect / ENT
+    NTFY_TOPIC        (optionnel) topic ntfy.sh pour recevoir les alertes
+                      sur ton téléphone, ex. pronote-antoine-xyz
+
+Lancement manuel :
+    PRONOTE_URL=... PRONOTE_USERNAME=... PRONOTE_PASSWORD=... venv/bin/python pronote_agent.py
+
+Automatisation toutes les 15 minutes (crontab) :
+    */15 * * * * cd /chemin/vers/pronote-agent && PRONOTE_URL=... PRONOTE_USERNAME=... PRONOTE_PASSWORD=... venv/bin/python pronote_agent.py >> surveillance.log 2>&1
+
+Attention : ne partage jamais tes identifiants et ne mets pas ce script
+sur un dépôt public. Une vérification toutes les 15 minutes suffit :
+plus fréquent, c'est inutile et ça peut attirer l'attention de Pronote.
+"""
+
+import json
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pronotepy
+from pronotepy import ent as pronote_ent
+import requests
+
+BASE_DIR = Path(__file__).resolve().parent
+BASELINE_FILE = BASE_DIR / "baseline.json"
+# Fichier lu par le tableau de bord web (docs/index.html, GitHub Pages).
+STATUS_FILE = BASE_DIR / "docs" / "status.json"
+
+PRONOTE_URL = os.environ.get("PRONOTE_URL", "")
+USERNAME = os.environ.get("PRONOTE_USERNAME", "")
+PASSWORD = os.environ.get("PRONOTE_PASSWORD", "")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
+# Publier le tableau de bord ? Mettre PUBLISH_STATUS=1 pour que le script
+# écrive docs/status.json. ATTENTION : le dépôt est public, donc les
+# devoirs, notes et emploi du temps publiés sont visibles par tout le monde.
+# Ne l'active que si ça te va, ou passe le dépôt en privé.
+PUBLISH_STATUS = os.environ.get("PUBLISH_STATUS", "") == "1"
+
+
+def charger_baseline() -> dict:
+    """Lit la dernière vérification connue (ou {} au premier lancement)."""
+    if BASELINE_FILE.exists():
+        return json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
+    return {}
+
+
+def sauver_baseline(etat: dict) -> None:
+    """Enregistre l'état actuel pour la prochaine comparaison."""
+    BASELINE_FILE.write_text(
+        json.dumps(etat, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def publier_statut(etat: dict, alertes: list[str]) -> None:
+    """Écrit docs/status.json pour le tableau de bord web (GitHub Pages).
+
+    Ne contient que des infos d'affichage : pas d'identifiant, pas de mot
+    de passe, pas d'adresse. N'est appelé que si PUBLISH_STATUS=1.
+    """
+    from datetime import datetime
+
+    statut = {
+        "demo": False,
+        "derniere_verification": datetime.now().isoformat(timespec="minutes"),
+        "eleve": etat["eleve"],
+        "classe": etat["classe"],
+        "alertes": alertes,
+        "devoirs": [d for d in etat["devoirs"] if not d["fait"]],
+        "notes": etat["notes"][:5],
+        "cours": etat["cours"],
+        "absences_total": len(etat["absences"]),
+        "absences_non_justifiees": sum(
+            1 for a in etat["absences"] if not a["justifiee"]
+        ),
+        "retards_total": len(etat["retards"]),
+    }
+    STATUS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATUS_FILE.write_text(
+        json.dumps(statut, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(f"Tableau de bord mis à jour : {STATUS_FILE}")
+
+
+def notifier(titre: str, message: str) -> None:
+    """Affiche l'alerte et l'envoie sur ntfy.sh si un topic est configuré."""
+    print(f"[NOUVEAU] {titre} : {message}")
+    if NTFY_TOPIC:
+        try:
+            requests.post(
+                f"https://ntfy.sh/{NTFY_TOPIC}",
+                data=message.encode("utf-8"),
+                headers={"Title": titre.encode("utf-8")},
+                timeout=10,
+            )
+        except requests.RequestException as exc:
+            print(f"Envoi ntfy échoué : {exc}", file=sys.stderr)
+
+
+def etat_actuel(client: pronotepy.Client) -> dict:
+    """Lit les infos utiles dans Pronote et les met dans un dictionnaire."""
+    aujourd_hui = date.today()
+    demain = aujourd_hui + timedelta(days=1)
+
+    # Devoirs : aujourd'hui et les 7 prochains jours.
+    devoirs = []
+    for devoir in client.homework(aujourd_hui, aujourd_hui + timedelta(days=7)):
+        devoirs.append(
+            {
+                "date": devoir.date.isoformat(),
+                "matiere": devoir.subject.name,
+                "description": devoir.description.strip()[:200],
+                "fait": devoir.done,
+            }
+        )
+
+    # Dernières notes (les 10 plus récentes) de la période en cours.
+    notes = []
+    for note in client.current_period.grades[:10]:
+        notes.append(
+            {
+                "date": note.date.isoformat(),
+                "matiere": note.subject.name,
+                "note": f"{note.grade}/{note.out_of}",
+            }
+        )
+
+    # Emploi du temps : aujourd'hui et demain.
+    cours = []
+    for jour in (aujourd_hui, demain):
+        for lecon in client.lessons(jour):
+            cours.append(
+                {
+                    "date": jour.isoformat(),
+                    "debut": lecon.start.strftime("%H:%M"),
+                    "fin": lecon.end.strftime("%H:%M"),
+                    "matiere": lecon.subject.name if lecon.subject else "?",
+                    "prof": lecon.teacher_name,
+                    "salle": lecon.classroom,
+                    "annule": lecon.canceled,
+                    "classe_absente": lecon.status == "Classe absente",
+                }
+            )
+
+    # Absences et retards de la période en cours.
+    absences = [
+        {
+            "date": a.from_date.isoformat(),
+            "justifiee": a.justified,
+        }
+        for a in client.current_period.absences
+    ]
+    retards = [
+        {
+            "date": r.date.isoformat(),
+            "duree_minutes": r.minutes,
+            "justifie": r.justified,
+        }
+        for r in client.current_period.delays
+    ]
+
+    return {
+        "eleve": client.info.name,
+        "classe": client.info.class_name,
+        "devoirs": devoirs,
+        "notes": notes,
+        "cours": cours,
+        "absences": absences,
+        "retards": retards,
+    }
+
+
+def detecter_nouveautes(ancien: dict, nouveau: dict) -> list[str]:
+    """Compare l'ancien et le nouvel état, retourne des alertes lisibles."""
+    alertes = []
+
+    anciens_devoirs = {(d["date"], d["matiere"], d["description"]) for d in ancien.get("devoirs", [])}
+    for devoir in nouveau["devoirs"]:
+        cle = (devoir["date"], devoir["matiere"], devoir["description"])
+        if cle not in anciens_devoirs:
+            alertes.append(
+                f"Nouveau devoir — {devoir['matiere']} pour le {devoir['date']} : "
+                f"{devoir['description']}"
+            )
+
+    anciennes_notes = {(n["date"], n["matiere"], n["note"]) for n in ancien.get("notes", [])}
+    for note in nouveau["notes"]:
+        cle = (note["date"], note["matiere"], note["note"])
+        if cle not in anciennes_notes:
+            alertes.append(
+                f"Nouvelle note — {note['matiere']} le {note['date']} : {note['note']}"
+            )
+
+    # Un cours déjà annulé / déjà marqué « classe absente » lors de la
+    # vérification précédente ne doit pas être signalé une deuxième fois.
+    anciens_annules = {
+        (c["date"], c["matiere"], c["debut"])
+        for c in ancien.get("cours", [])
+        if c["annule"]
+    }
+    anciennes_absences_classe = {
+        (c["date"], c["matiere"], c["debut"])
+        for c in ancien.get("cours", [])
+        if c["classe_absente"]
+    }
+    for lecon in nouveau["cours"]:
+        cle = (lecon["date"], lecon["matiere"], lecon["debut"])
+        if lecon["annule"] and cle not in anciens_annules:
+            alertes.append(
+                f"Cours annulé — {lecon['matiere']} le {lecon['date']} "
+                f"de {lecon['debut']} à {lecon['fin']} ({lecon['prof']})"
+            )
+        elif lecon["classe_absente"] and cle not in anciennes_absences_classe:
+            alertes.append(
+                f"Classe absente — {lecon['matiere']} le {lecon['date']} "
+                f"de {lecon['debut']} à {lecon['fin']}"
+            )
+
+    if len(nouveau["absences"]) > len(ancien.get("absences", [])):
+        alertes.append("Nouvelle absence enregistrée.")
+    if len(nouveau["retards"]) > len(ancien.get("retards", [])):
+        alertes.append("Nouveau retard enregistré.")
+
+    return alertes
+
+
+def main() -> int:
+    if not PRONOTE_URL or not USERNAME or not PASSWORD:
+        print(
+            "Il manque PRONOTE_URL, PRONOTE_USERNAME ou PRONOTE_PASSWORD.\n"
+            "Ne mets jamais ton mot de passe dans le code : passe-le en "
+            "variable d'environnement.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Connexion via l'ENT Toutatice (académie de Rennes).
+    # Pour un autre ENT, remplace pronotepy.ent.ac_rennes par la fonction
+    # adaptée (voir la liste dans pronotepy.ent).
+    client = pronotepy.Client(
+        PRONOTE_URL, USERNAME, PASSWORD, ent=pronote_ent.ac_rennes
+    )
+    if not client.logged_in:
+        print("Connexion à Pronote échouée (identifiants ou ENT).", file=sys.stderr)
+        return 1
+
+    print(f"Connecté : {client.info.name} — {client.info.class_name}")
+    nouveau = etat_actuel(client)
+    ancien = charger_baseline()
+
+    if not ancien:
+        print("Première vérification : baseline créée, aucune alerte.")
+        alertes = []
+    else:
+        alertes = detecter_nouveautes(ancien, nouveau)
+        for alerte in alertes:
+            notifier("Pronote", alerte)
+        if not alertes:
+            print("Rien de nouveau.")
+
+    sauver_baseline(nouveau)
+    if PUBLISH_STATUS:
+        publier_statut(nouveau, alertes)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
