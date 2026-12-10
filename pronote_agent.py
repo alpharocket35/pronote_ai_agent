@@ -262,10 +262,18 @@ def main() -> int:
         return 1
 
     # Connexion via l'ENT Toutatice (académie de Rennes).
-    # Pour un autre ENT, remplace pronotepy.ent.ac_rennes par la fonction
+    # Pour un autre ENT, remplace pronote_ent.ac_rennes par la fonction
     # adaptée (voir la liste dans pronotepy.ent).
+    #
+    # Adaptateur nécessaire : pronotepy.Client appelle la fonction ENT
+    # avec pronote_url=... en argument, mais ac_rennes() n'accepte que
+    # (username, password). Sans cet adaptateur, on obtient :
+    # TypeError: ac_rennes() got an unexpected keyword argument 'pronote_url'
+    def ent_toutatice(username, password, pronote_url=None):
+        return pronote_ent.ac_rennes(username, password)
+
     client = pronotepy.Client(
-        PRONOTE_URL, USERNAME, PASSWORD, ent=pronote_ent.ac_rennes
+        PRONOTE_URL, USERNAME, PASSWORD, ent=ent_toutatice
     )
     if not client.logged_in:
         print("Connexion à Pronote échouée (identifiants ou ENT).", file=sys.stderr)
