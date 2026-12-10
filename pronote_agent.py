@@ -120,11 +120,10 @@ def notifier(titre: str, message: str) -> None:
 def etat_actuel(client: pronotepy.Client) -> dict:
     """Lit les infos utiles dans Pronote et les met dans un dictionnaire."""
     aujourd_hui = date.today()
-    demain = aujourd_hui + timedelta(days=1)
 
-    # Devoirs : aujourd'hui et les 7 prochains jours.
+    # Devoirs : aujourd'hui et les 14 prochains jours.
     devoirs = []
-    for devoir in client.homework(aujourd_hui, aujourd_hui + timedelta(days=7)):
+    for devoir in client.homework(aujourd_hui, aujourd_hui + timedelta(days=14)):
         devoirs.append(
             {
                 "date": devoir.date.isoformat(),
@@ -134,9 +133,15 @@ def etat_actuel(client: pronotepy.Client) -> dict:
             }
         )
 
-    # Dernières notes (les 10 plus récentes) de la période en cours.
+    # Dernières notes de la période en cours, triées de la plus récente
+    # à la plus ancienne (Pronote ne les renvoie pas toujours dans l'ordre).
     notes = []
-    for note in client.current_period.grades[:10]:
+    notes_triees = sorted(
+        client.current_period.grades,
+        key=lambda n: n.date,
+        reverse=True,
+    )
+    for note in notes_triees[:10]:
         notes.append(
             {
                 "date": note.date.isoformat(),
@@ -145,9 +150,11 @@ def etat_actuel(client: pronotepy.Client) -> dict:
             }
         )
 
-    # Emploi du temps : aujourd'hui et demain.
+    # Emploi du temps : la semaine complète (aujourd'hui + 6 jours),
+    # pour que le tableau de bord et le chat affichent tout.
     cours = []
-    for jour in (aujourd_hui, demain):
+    for decalage in range(7):
+        jour = aujourd_hui + timedelta(days=decalage)
         for lecon in client.lessons(jour):
             cours.append(
                 {
