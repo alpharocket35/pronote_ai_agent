@@ -74,6 +74,24 @@ venv/bin/python pronote_agent.py
 Le premier lancement crée juste la baseline (l'état de référence).
 Les lancements suivants n'affichent quelque chose que s'il y a du nouveau.
 
+## Appli web avec connexion personnelle (recommandé)
+
+GitHub Pages ne peut pas faire tourner de code serveur : il ne peut donc
+pas demander à chaque visiteur de se connecter avec son propre compte.
+C'est pour ça que l'appli web est séparée : `app.py` est un petit serveur
+que tu lances chez toi. Chacun s'y connecte avec SON compte ÉduConnect,
+et rien n'est enregistré ni partagé.
+
+```bash
+pip install -r requirements-web.txt
+python app.py
+```
+
+Puis ouvre http://127.0.0.1:5000 dans ton navigateur : page de connexion,
+puis tes devoirs, tes notes et ton emploi du temps, lus en direct depuis
+Pronote. Les identifiants vivent seulement en mémoire et sont effacés à
+la déconnexion. Ne l'expose pas sur internet sans HTTPS.
+
 ## Automatisation toutes les 15 minutes
 
 ### Option 1 : GitHub Actions (recommandé, gratuit, rien à laisser allumé)

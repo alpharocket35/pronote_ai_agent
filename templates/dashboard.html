@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pronote — {{ etat.eleve }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #171717; color: #ececec; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #333; }
+  header h1 { margin: 0; font-size: 20px; }
+  header a { color: #aaa; font-size: 14px; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px; }
+  h2 { font-size: 17px; margin: 28px 0 10px; }
+  .carte { background: #212121; border: 1px solid #333; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+  .carte .meta { color: #aaa; font-size: 13px; }
+  .fait { opacity: 0.55; }
+  .badge { display: inline-block; background: #8a2f2f; color: #ffc9c9; border-radius: 6px; padding: 1px 7px; font-size: 12px; margin-left: 6px; }
+  .vide { color: #888; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 {{ etat.eleve }} — {{ etat.classe }}</h1>
+  <a href="/logout">Se déconnecter</a>
+</header>
+<main>
+  <h2>📝 Devoirs (14 prochains jours)</h2>
+  {% for d in etat.devoirs %}
+    <div class="carte {% if d.fait %}fait{% endif %}">
+      <div class="meta">{{ d.date }} · {{ d.matiere }}{% if d.fait %} · ✅ Fait{% endif %}</div>
+      <div>{{ d.description }}</div>
+    </div>
+  {% else %}
+    <p class="vide">Aucun devoir pour les 14 prochains jours. 🎉</p>
+  {% endfor %}
+
+  <h2>⭐ Dernières notes</h2>
+  {% for n in etat.notes %}
+    <div class="carte"><span class="meta">{{ n.date }} · {{ n.matiere }} — </span><strong>{{ n.note }}</strong></div>
+  {% else %}
+    <p class="vide">Aucune note sur cette période.</p>
+  {% endfor %}
+
+  <h2>🗓️ Emploi du temps (7 jours)</h2>
+  {% for c in etat.cours %}
+    <div class="carte">
+      <div class="meta">{{ c.date }} · {{ c.debut }}–{{ c.fin }} · {{ c.salle }}</div>
+      <div>{{ c.matiere }} — {{ c.prof }}
+        {% if c.annule %}<span class="badge">Annulé</span>{% endif %}
+        {% if c.classe_absente %}<span class="badge">Classe absente</span>{% endif %}
+      </div>
+    </div>
+  {% else %}
+    <p class="vide">Aucun cours sur les 7 prochains jours.</p>
+  {% endfor %}
+
+  <h2>📌 Vie scolaire</h2>
+  <div class="carte">Absences : {{ etat.absences|length }} · Retards : {{ etat.retards|length }}</div>
+</main>
+</body>
+</html>
