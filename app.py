@@ -27,9 +27,8 @@ import secrets
 
 import pronotepy
 from flask import Flask, redirect, render_template, request, session, url_for
-from pronotepy import ent as pronote_ent
 
-from pronote_agent import etat_actuel
+from pronote_agent import etat_actuel, ent_toutatice
 
 app = Flask(__name__)
 # Clé secrète pour signer les cookies de session. Change-la en production
@@ -41,12 +40,6 @@ app.secret_key = os.environ.get("FLASK_SECRET", secrets.token_hex(16))
 SESSIONS: dict[str, pronotepy.Client] = {}
 
 URL_PAR_DEFAUT = "https://0351054f.index-education.net/pronote/"
-
-
-def ent_toutatice(username, password, pronote_url=None):
-    """Adaptateur : pronotepy.Client passe pronote_url=... mais ac_rennes()
-    n'accepte que (username, password)."""
-    return pronote_ent.ac_rennes(username, password)
 
 
 def client_connecte():

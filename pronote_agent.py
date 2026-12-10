@@ -40,7 +40,80 @@ from pathlib import Path
 
 import pronotepy
 from pronotepy import ent as pronote_ent
+from pronotepy.ent.generic_func import _educonnect
 import requests
+from bs4 import BeautifulSoup
+from urllib.parse import urljoin, urlparse, parse_qs
+
+
+def ent_toutatice(username, password, pronote_url=None):
+    """Connexion ENT Toutatice (académie de Rennes) — version corrigée.
+
+    La fonction ac_rennes() de pronotepy 2.15.7 est cassée pour le
+    Toutatice actuel : la page https://www.toutatice.fr/portail/auth/MonEspace
+    redirige désormais vers un "Service Découverte" (ent.toutatice.fr)
+    où l'on choisit son profil, et le champ _saml_idp qu'elle cherche
+    n'existe plus sur cette page (d'où TypeError: 'NoneType' object is
+    not subscriptable).
+
+    Cette version refait le parcours à jour, vérifié le 2026-12-10 :
+      1. GET MonEspace -> redirection vers la page de découverte.
+      2. Choix du profil "Élève avec ÉduConnect" (bouton _saml_idp
+         = 'eleve-educonnect') dans le formulaire de découverte.
+      3. Connexion ÉduConnect (identifiant + mot de passe).
+      4. Finalisation côté Toutatice (comme l'ancien ac_rennes).
+    """
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    mon_espace = "https://www.toutatice.fr/portail/auth/MonEspace"
+    toutatice_auth = "https://ent.toutatice.fr/idp/Authn/RemoteUser"
+
+    with requests.Session() as session:
+        # 1. Page de découverte (choix du profil de connexion).
+        response = session.get(mon_espace, headers=HEADERS, timeout=30)
+        soup = BeautifulSoup(response.text, "html.parser")
+        form = None
+        for f in soup.find_all("form"):
+            noms = {b.get("name") for b in f.find_all("button")}
+            if "_saml_idp" in noms:
+                form = f
+                break
+        if form is None:
+            raise Exception(
+                "Toutatice : formulaire de choix du profil introuvable "
+                f"(page reçue : {response.url}, titre : "
+                f"{soup.title.string.strip() if soup.title and soup.title.string else '?'})"
+            )
+        payload = {}
+        for inp in form.find_all("input"):
+            if inp.get("name"):
+                payload[inp["name"]] = inp.get("value", "")
+        # 2. Profil "Élève avec ÉduConnect".
+        payload["_saml_idp"] = "eleve-educonnect"
+        action = urljoin(response.url, form.get("action") or "Ctrl")
+        response = session.post(action, data=payload, headers=HEADERS, timeout=30)
+
+        # 3. Connexion ÉduConnect.
+        _educonnect(session, username, password, response.url)
+
+        # 4. Finalisation côté Toutatice.
+        params = {
+            "conversation": parse_qs(urlparse(response.url).query)["execution"][0],
+            "redirectToLoaderRemoteUser": 0,
+            "sessionid": session.cookies.get("IDP_JSESSIONID"),
+        }
+        response = session.get(toutatice_auth, headers=HEADERS, params=params, timeout=30)
+        soup = BeautifulSoup(response.text, "xml")
+        erreur = soup.find("erreurFonctionnelle") or soup.find("erreurTechnique")
+        if erreur:
+            raise Exception("Toutatice : " + erreur.text.strip())
+        params = {
+            "conversation": soup.find("conversation").text,
+            "uidInSession": soup.find("uidInSession").text,
+            "sessionid": session.cookies.get("IDP_JSESSIONID"),
+        }
+        session.get(toutatice_auth, headers=HEADERS, params=params, timeout=30)
+
+        return session.cookies
 
 BASE_DIR = Path(__file__).resolve().parent
 BASELINE_FILE = BASE_DIR / "baseline.json"
@@ -261,17 +334,9 @@ def main() -> int:
         )
         return 1
 
-    # Connexion via l'ENT Toutatice (académie de Rennes).
-    # Pour un autre ENT, remplace pronote_ent.ac_rennes par la fonction
-    # adaptée (voir la liste dans pronotepy.ent).
-    #
-    # Adaptateur nécessaire : pronotepy.Client appelle la fonction ENT
-    # avec pronote_url=... en argument, mais ac_rennes() n'accepte que
-    # (username, password). Sans cet adaptateur, on obtient :
-    # TypeError: ac_rennes() got an unexpected keyword argument 'pronote_url'
-    def ent_toutatice(username, password, pronote_url=None):
-        return pronote_ent.ac_rennes(username, password)
-
+    # Connexion via l'ENT Toutatice (académie de Rennes) avec la fonction
+    # corrigée ent_toutatice (voir en haut du fichier). Pour un autre ENT,
+    # remplace-la par la fonction adaptée (voir pronotepy.ent).
     client = pronotepy.Client(
         PRONOTE_URL, USERNAME, PASSWORD, ent=ent_toutatice
     )
