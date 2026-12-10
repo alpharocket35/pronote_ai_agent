@@ -40,10 +40,61 @@ from pathlib import Path
 
 import pronotepy
 from pronotepy import ent as pronote_ent
-from pronotepy.ent.generic_func import _educonnect
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse, parse_qs
+
+
+def _connexion_educonnect(session, url, username, password):
+    """Connexion ÉduConnect en gérant sa page intermédiaire.
+
+    La page d'arrivée d'ÉduConnect n'est pas le formulaire
+    d'identification : c'est une page "Chargement des Informations de
+    Session" (formulaire avec csrf_token et champs shib_idp_ls_*).
+    Sans JavaScript, il faut soumettre ce formulaire pour continuer
+    vers le vrai formulaire (j_username / j_password). La fonction
+    _educonnect() de pronotepy ne gère pas cette étape : elle postait
+    les identifiants directement sur la page intermédiaire, d'où
+    "Fail to connect with EduConnect".
+    """
+    from pronotepy.exceptions import ENTLoginError
+
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    page = session.get(url, headers=HEADERS, timeout=30)
+    for _ in range(5):
+        soup = BeautifulSoup(page.text, "html.parser")
+        form = soup.find("form")
+        if form is None:
+            break
+        champs = {
+            i.get("name"): i.get("value", "")
+            for i in form.find_all("input")
+            if i.get("name")
+        }
+        action = urljoin(page.url, form.get("action") or page.url)
+        if "j_username" in champs:
+            champs["j_username"] = username
+            champs["j_password"] = password
+            champs["_eventId_proceed"] = ""
+            reponse = session.post(action, data=champs, headers=HEADERS, timeout=30)
+            # La réponse doit contenir le formulaire SAMLResponse à
+            # renvoyer (sinon, identifiants probablement faux).
+            soup2 = BeautifulSoup(reponse.text, "html.parser")
+            saml = soup2.find("input", {"name": "SAMLResponse"})
+            if not saml:
+                raise ENTLoginError(
+                    "Fail to connect with EduConnect : probably wrong login information"
+                )
+            payload = {"SAMLResponse": saml.get("value")}
+            relais = soup2.find("input", {"name": "RelayState"})
+            if relais:
+                payload["RelayState"] = relais["value"]
+            form2 = soup2.find("form")
+            url_retour = urljoin(reponse.url, form2["action"]) if form2 is not None else reponse.url
+            return session.post(url_retour, headers=HEADERS, data=payload, timeout=30)
+        # Page intermédiaire : on soumet le formulaire tel quel.
+        page = session.post(action, data=champs, headers=HEADERS, timeout=30)
+    raise ENTLoginError("EduConnect : formulaire d'identification introuvable")
 
 
 def ent_toutatice(username, password, pronote_url=None):
@@ -60,7 +111,14 @@ def ent_toutatice(username, password, pronote_url=None):
       1. GET MonEspace -> redirection vers la page de découverte.
       2. Choix du profil "Élève avec ÉduConnect" (bouton _saml_idp
          = 'eleve-educonnect') dans le formulaire de découverte.
-      3. Connexion ÉduConnect (identifiant + mot de passe).
+      3. ÉduConnect : la page d'arrivée est une page intermédiaire
+         "Chargement des Informations de Session" (sans JavaScript, il
+         faut soumettre son formulaire pour continuer). On soumet ses
+         formulaires jusqu'à atteindre le vrai formulaire
+         d'identification (j_username / j_password), puis on s'y
+         connecte. La fonction _educonnect() de pronotepy ne gère pas
+         cette page intermédiaire : elle postait les identifiants
+         directement dessus, d'où "Fail to connect with EduConnect".
       4. Finalisation côté Toutatice (comme l'ancien ac_rennes).
     """
     HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
@@ -91,13 +149,14 @@ def ent_toutatice(username, password, pronote_url=None):
         payload["_saml_idp"] = "eleve-educonnect"
         action = urljoin(response.url, form.get("action") or "Ctrl")
         response = session.post(action, data=payload, headers=HEADERS, timeout=30)
+        educonnect_url = response.url
 
-        # 3. Connexion ÉduConnect.
-        _educonnect(session, username, password, response.url)
+        # 3. ÉduConnect, avec sa page intermédiaire de chargement de session.
+        _connexion_educonnect(session, educonnect_url, username, password)
 
         # 4. Finalisation côté Toutatice.
         params = {
-            "conversation": parse_qs(urlparse(response.url).query)["execution"][0],
+            "conversation": parse_qs(urlparse(educonnect_url).query)["execution"][0],
             "redirectToLoaderRemoteUser": 0,
             "sessionid": session.cookies.get("IDP_JSESSIONID"),
         }
