@@ -4,17 +4,25 @@ Un petit script Python qui surveille ton Pronote comme je le fais ici :
 il se connecte, lit tes devoirs, tes notes, ton emploi du temps, tes absences
 et tes retards, et te prévient quand il y a du nouveau.
 
-Il y a aussi un **tableau de bord web** dans `docs/` : devoirs, notes,
-emploi du temps et alertes, consultable depuis n'importe quel navigateur
-une fois publié sur GitHub Pages.
+Il y a aussi une **interface web** dans `docs/`, façon ChatGPT :
+tu poses tes questions (« Quels devoirs pour demain ? », « Mes dernières
+notes ? »...) et elle répond à partir des données Pronote lues par l'agent.
+Un tableau de bord classique est aussi disponible (`dashboard.html`).
 
-## Tableau de bord web (GitHub Pages)
+## Interface web (GitHub Pages)
 
 1. Sur GitHub, va dans **Settings → Pages**.
 2. Dans **Build and deployment → Source**, choisis **Deploy from a branch**.
 3. Choisis la branche **main** et le dossier **/docs**, puis **Save**.
+   (Si le site affiche le README au lieu du chat, c'est que le dossier
+   est encore réglé sur **/ (root)** : repasse-le sur **/docs**.)
 4. Après quelques minutes, le site est en ligne à
    `https://alpharocket35.github.io/pronote_ai_agent/`.
+
+⚠️ GitHub Pages n'héberge que des fichiers statiques : le chat répond
+uniquement à partir de `docs/status.json`, il ne discute pas librement
+comme ChatGPT. Pour une vraie IA, il faudrait un serveur avec une clé
+d'API (par exemple sur un Raspberry Pi ou un petit VPS).
 
 Le tableau de bord lit `docs/status.json`. Par défaut, le fichier contient
 des données de démonstration. Pour publier tes vraies données, lance le
