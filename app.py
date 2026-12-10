@@ -41,6 +41,10 @@ SESSIONS: dict[str, pronotepy.Client] = {}
 
 URL_PAR_DEFAUT = "https://0351054f.index-education.net/pronote/"
 
+# Numéro de version affiché en bas de la page de connexion : il permet de
+# vérifier d'un coup d'œil quelle version de l'appli répond vraiment.
+VERSION = "v4 - 2026-12-10 21h00 (detail erreur sur la page)"
+
 
 def client_connecte():
     """Renvoie le client Pronote de la session, ou None si non connecté."""
@@ -54,7 +58,7 @@ def client_connecte():
 def accueil():
     if client_connecte():
         return redirect(url_for("tableau_de_bord"))
-    return render_template("login.html", url_par_defaut=URL_PAR_DEFAUT)
+    return render_template("login.html", url_par_defaut=URL_PAR_DEFAUT, version=VERSION)
 
 
 @app.route("/login", methods=["POST"])
@@ -67,6 +71,7 @@ def connexion():
         return render_template(
             "login.html",
             url_par_defaut=URL_PAR_DEFAUT,
+            version=VERSION,
             erreur="Renseigne ton identifiant et ton mot de passe.",
         )
 
@@ -84,6 +89,7 @@ def connexion():
         return render_template(
             "login.html",
             url_par_defaut=URL_PAR_DEFAUT,
+            version=VERSION,
             erreur=f"Connexion impossible ({type(e).__name__} : {str(e)[:200]}). "
             "Vérifie tes identifiants, l'adresse Pronote et ta connexion internet.",
             detail=detail[-2000:],
@@ -93,6 +99,7 @@ def connexion():
         return render_template(
             "login.html",
             url_par_defaut=URL_PAR_DEFAUT,
+            version=VERSION,
             erreur="Identifiants refusés par Pronote ou par l'ENT.",
         )
 
@@ -117,6 +124,7 @@ def tableau_de_bord():
         return render_template(
             "login.html",
             url_par_defaut=URL_PAR_DEFAUT,
+            version=VERSION,
             erreur="Ta session Pronote a expiré, reconnecte-toi.",
         )
 
