@@ -1,12 +1,11 @@
-"""Diagnostic Toutatice : affiche ce que renvoie vraiment la page de
-connexion, pour comprendre pourquoi la librairie pronotepy n'y trouve
-plus le formulaire attendu.
+"""Diagnostic Toutatice (v2) : affiche les formulaires ET les boutons de
+la page de choix du profil, pour savoir comment choisir "Eleve / EduConnect".
 
 Utilisation :
     python diag_toutatice.py
 
-Copie-colle ensuite tout ce qui s'affiche et envoie-le à Muse.
-Aucun identifiant n'est demandé, rien n'est envoyé nulle part.
+Copie-colle ensuite tout ce qui s'affiche et envoie-le a Muse.
+Aucun identifiant n'est demande, rien n'est envoye nulle part.
 """
 
 import requests
@@ -30,13 +29,16 @@ print("url finale :", r.url)
 soup = BeautifulSoup(r.text, "html.parser")
 print("titre :", soup.title.string.strip() if soup.title and soup.title.string else "?")
 
-forms = soup.find_all("form")
-print("nombre de formulaires :", len(forms))
-for f in forms:
-    print("form action :", f.get("action"))
+for num, f in enumerate(soup.find_all("form"), 1):
+    print(f"--- formulaire {num} : action={f.get('action')!r} method={f.get('method')!r}")
     for i in f.find_all("input"):
-        valeur = (i.get("value") or "")[:80]
+        valeur = (i.get("value") or "")[:100]
         print(f"  input name={i.get('name')!r} type={i.get('type')!r} value={valeur!r}")
+    for b in f.find_all("button"):
+        print(f"  button type={b.get('type')!r} name={b.get('name')!r} value={b.get('value')!r} texte={b.get_text(' ', strip=True)!r}")
 
-texte = soup.get_text(" ", strip=True)
-print("texte (300 premiers caracteres) :", texte[:300])
+# Liens de choix de profil, s'il y en a en dehors des formulaires.
+for a in soup.find_all("a"):
+    texte = a.get_text(" ", strip=True)
+    if texte and ("lve" in texte or "duConnect" in texte or "arent" in texte or "nseignant" in texte):
+        print(f"lien : texte={texte!r} href={(a.get('href') or '')[:160]!r}")
