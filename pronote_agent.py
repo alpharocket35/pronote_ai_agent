@@ -170,13 +170,27 @@ def ent_toutatice(username, password, pronote_url=None):
             "sessionid": _cookie("IDP_JSESSIONID", "toutatice.fr"),
         }
         response = session.get(toutatice_auth, headers=HEADERS, params=params, timeout=30)
-        soup = BeautifulSoup(response.text, "xml")
-        erreur = soup.find("erreurFonctionnelle") or soup.find("erreurTechnique")
-        if erreur:
+        # La réponse est du XML simple : on le lit avec le module
+        # standard ElementTree (BeautifulSoup en mode "xml" demande la
+        # librairie lxml, qui n'est pas installée par défaut).
+        import xml.etree.ElementTree as ET
+
+        try:
+            racine = ET.fromstring(response.text)
+        except ET.ParseError:
+            raise Exception("Toutatice : réponse inattendue lors de la finalisation.")
+        erreur = racine.find(".//erreurFonctionnelle")
+        if erreur is None:
+            erreur = racine.find(".//erreurTechnique")
+        if erreur is not None and erreur.text:
             raise Exception("Toutatice : " + erreur.text.strip())
+        conversation = racine.find(".//conversation")
+        uid = racine.find(".//uidInSession")
+        if conversation is None or uid is None:
+            raise Exception("Toutatice : finalisation impossible (réponse incomplète).")
         params = {
-            "conversation": soup.find("conversation").text,
-            "uidInSession": soup.find("uidInSession").text,
+            "conversation": conversation.text,
+            "uidInSession": uid.text,
             "sessionid": _cookie("IDP_JSESSIONID", "toutatice.fr"),
         }
         session.get(toutatice_auth, headers=HEADERS, params=params, timeout=30)
