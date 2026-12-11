@@ -16,6 +16,8 @@
   .fait { opacity: 0.55; }
   .badge { display: inline-block; background: #8a2f2f; color: #ffc9c9; border-radius: 6px; padding: 1px 7px; font-size: 12px; margin-left: 6px; }
   .vide { color: #888; font-size: 14px; }
+  .statut { background: #1e2b23; border: 1px solid #2f5d3f; border-radius: 10px; padding: 10px 14px; font-size: 14px; color: #bfe3c8; }
+  .statut.inactif { background: #212121; border-color: #333; color: #aaa; }
 </style>
 </head>
 <body>
@@ -24,6 +26,11 @@
   <span><a href="/chat" style="margin-right: 14px;">💬 Discuter avec mon Pronote</a><a href="/logout">Se déconnecter</a></span>
 </header>
 <main>
+  {% if auto_actif %}
+  <p class="statut">🟢 Session automatique : {{ etat_auto }}{% if derniere_verif %} · Dernière vérification : {{ derniere_verif }}{% endif %} · Notifs sur ton téléphone.</p>
+  {% else %}
+  <p class="statut inactif">⚪ Session automatique désactivée (déconnexion manuelle). Reconnecte-toi pour la réactiver.</p>
+  {% endif %}
   <h2>📝 Devoirs (14 prochains jours)</h2>
   {% for d in etat.devoirs %}
     <div class="carte {% if d.fait %}fait{% endif %}">

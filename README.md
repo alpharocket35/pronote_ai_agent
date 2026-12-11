@@ -89,8 +89,35 @@ python app.py
 
 Puis ouvre http://127.0.0.1:5000 dans ton navigateur : page de connexion,
 puis tes devoirs, tes notes et ton emploi du temps, lus en direct depuis
-Pronote. Les identifiants vivent seulement en mémoire et sont effacés à
-la déconnexion. Ne l'expose pas sur internet sans HTTPS.
+Pronote. Sans variables d'environnement, les identifiants vivent
+seulement en mémoire et sont effacés à la déconnexion. Ne l'expose pas
+sur internet sans HTTPS.
+
+### Session automatique + notifications sur le téléphone
+
+Si tu définis ces variables d'environnement (une fois pour toutes, dans
+PowerShell — ferme et rouvre PowerShell après) :
+
+```powershell
+setx PRONOTE_URL "https://0351054f.index-education.net/pronote/"
+setx PRONOTE_USERNAME "ton-identifiant"
+setx PRONOTE_PASSWORD "ton-mot-de-passe"
+setx NTFY_TOPIC "ton-sujet-ntfy"
+```
+
+l'appli se connecte toute seule au démarrage (plus besoin de passer par
+la page de connexion), vérifie Pronote toutes les 10 minutes en
+arrière-plan, et t'envoie une notification sur ton téléphone (ntfy) dès
+qu'il y a un nouveau devoir, une nouvelle note, une absence, un cours
+annulé, etc. Pronote coupe sa session tout seul au bout de quelques
+heures : quand ça arrive, l'appli se reconnecte automatiquement avec tes
+identifiants, donc de ton point de vue la session ne s'arrête jamais.
+Le bouton « Se déconnecter » coupe vraiment la session (auto comprise)
+jusqu'à ta prochaine connexion manuelle.
+
+⚠️ Laisse la fenêtre noire (`python app.py`) ouverte et ton PC allumé :
+c'est elle qui vérifie Pronote et envoie les notifs. Si tu la fermes,
+plus de vérification ni de notification jusqu'au prochain lancement.
 
 L'appli a aussi un **chat** (bouton « 💬 Discuter avec mon Pronote » en
 haut du tableau de bord) : pose tes questions en français — « Quels

@@ -20,7 +20,8 @@
 <body>
 <main>
   <h1>📚 Pronote</h1>
-  <p>Connecte-toi avec <strong>ton propre compte</strong> ÉduConnect. Tes identifiants ne sont jamais enregistrés.</p>
+  <p>Connecte-toi avec <strong>ton propre compte</strong> ÉduConnect.</p>
+  {% if auto_possible %}<p class="note">🔄 Connexion automatique activée : l'appli se connecte toute seule avec tes identifiants (variables d'environnement sur ton PC) et reste connectée jusqu'à ta déconnexion manuelle. Si tu te connectes ici, la session automatique reprend aussi.</p>{% endif %}
   {% if erreur %}<div class="erreur">{{ erreur }}</div>{% endif %}
   {% if detail %}<pre class="detail">{{ detail }}</pre>{% endif %}
   <form method="post" action="/login">
